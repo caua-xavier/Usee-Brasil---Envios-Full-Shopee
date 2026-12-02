@@ -621,9 +621,12 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.02.2';
+const SYSTEM_VERSION = '2026.12.02.3';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.02.3', date: '02/12/2026', changes: [
+    'Produtos marcados como ocultos continuam aparecendo no Total Consolidado mesmo que as notas atuais do envio não contenham mais itens deles — permitindo reativar com um clique. Rotulado como "(oculto — fora das notas atuais)".'
+  ]},
   { version: '2026.12.02.2', date: '02/12/2026', changes: [
     'Renomeado de "Não previsto" para "Ocultar / Mostrar". O item ocultado permanece visível na tabela do Total Consolidado com rótulo OCULTO (sem risca, só com um leve esmaecimento), para poder ser reativado facilmente. Os totais (produtos, variações, unidades e Qtd. Total de Itens) continuam ignorando os ocultos.'
   ]},
@@ -6296,6 +6299,16 @@ function renderDetail(id){
 
     ${matched.length ? (() => {
       const grouped = groupMatchedByProduct(matched, s);
+      // Garante que produtos marcados como ocultos ainda apareçam na lista, mesmo que as notas
+      // atuais não tenham mais itens deles (para que o usuário possa reativar).
+      if(s.naoPrevistoProd){
+        const presentes = new Set(grouped.map(g => g.productId));
+        for(const pid of Object.keys(s.naoPrevistoProd)){
+          if(!s.naoPrevistoProd[pid]) continue;
+          if(presentes.has(pid)) continue;
+          grouped.push({ productId: pid, productName: '(oculto — fora das notas atuais)', items: [], totalOriginalQty: 0, totalExportQty: 0, hasCustom: false, naoPrevisto: true, naoPrevistoVarCount: 0 });
+        }
+      }
       const totalUnits = grouped.reduce((a,g)=>a+g.totalExportQty,0);
       // Contagens efetivas (excluindo tudo que está marcado como "não previsto")
       const prodAtivos = grouped.filter(g => !g.naoPrevisto && g.naoPrevistoVarCount < g.items.length).length;
