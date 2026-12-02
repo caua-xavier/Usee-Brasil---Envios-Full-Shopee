@@ -621,9 +621,12 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.11.25.2';
+const SYSTEM_VERSION = '2026.12.02.1';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.02.1', date: '02/12/2026', changes: [
+    'Novo botão "✕ Não previsto" por produto no Total Consolidado e por variação no drawer. Marcar como não previsto esmaece/risca o item, zera sua contribuição na Qtd. Exportar e remove do contador de "Qtd. Total de Itens" e do resumo "Total Consolidado" (produtos, variações e unidades). O botão alterna para "↺ Marcar previsto" quando a linha já está marcada. Produtos com variações parcialmente marcadas mostram uma pill "N não prev." ao lado do nome.'
+  ]},
   { version: '2026.11.25.2', date: '25/11/2026', changes: [
     'Distribuidor de Notas reformulado: a seleção de destino passa a ser por nota (não mais por variação). Tela inicial mostra totais globais no topo e lista de produtos (com foto, ID e totais por destino). Clicando num produto abre o detalhe com as notas em que ele aparece, variações/SKU/EAN/Qtd por nota e botões grandes para escolher Shopee / Mercado Livre / Amazon / CD por nota.'
   ]},
@@ -4742,19 +4745,48 @@ function toggleHistoryDetail(pid, tr){
 }
 
 /* ---------- Total Consolidado helpers ---------- */
+/* ---------- Não previsto (produto ou variação) ---------- */
+function _npKeyVar(productId, sku){ return `${productId||''}||${sku||''}`; }
+function isNaoPrevistoProd(s, productId){ return !!(s && s.naoPrevistoProd && s.naoPrevistoProd[productId]); }
+function isNaoPrevistoVar(s, productId, sku){
+  if(!s) return false;
+  if(isNaoPrevistoProd(s, productId)) return true;
+  return !!(s.naoPrevistoVar && s.naoPrevistoVar[_npKeyVar(productId, sku)]);
+}
+function toggleNaoPrevistoProd(shipmentId, productId){
+  const s = getShipment(shipmentId); if(!s) return;
+  if(!s.naoPrevistoProd) s.naoPrevistoProd = {};
+  if(s.naoPrevistoProd[productId]){ delete s.naoPrevistoProd[productId]; }
+  else { s.naoPrevistoProd[productId] = true; }
+  saveState(); render();
+}
+function toggleNaoPrevistoVar(shipmentId, productId, sku){
+  const s = getShipment(shipmentId); if(!s) return;
+  if(!s.naoPrevistoVar) s.naoPrevistoVar = {};
+  const k = _npKeyVar(productId, sku);
+  if(s.naoPrevistoVar[k]){ delete s.naoPrevistoVar[k]; }
+  else { s.naoPrevistoVar[k] = true; }
+  saveState(); render();
+}
+
 function groupMatchedByProduct(matched, s){
   const m = new Map();
   for(const t of matched){
     const pid = t.productId || '(sem ID)';
-    if(!m.has(pid)) m.set(pid, { productId: pid, productName: '', items: [], totalOriginalQty: 0, totalExportQty: 0, hasCustom: false });
+    if(!m.has(pid)) m.set(pid, { productId: pid, productName: '', items: [], totalOriginalQty: 0, totalExportQty: 0, hasCustom: false, naoPrevisto: isNaoPrevistoProd(s, pid), naoPrevistoVarCount: 0 });
     const g = m.get(pid);
     g.items.push(t);
     if(!g.productName && t.productName) g.productName = t.productName;
     if(!g.productImage && t.productImage) g.productImage = t.productImage;
     const key = `${t.productId}||${t.varianteIdentificador||''}||${t.sku||''}`;
-    const exportQty = (s.customQty && s.customQty[key] != null) ? Number(s.customQty[key]) : Number(t.qty)||0;
+    const rawExportQty = (s.customQty && s.customQty[key] != null) ? Number(s.customQty[key]) : Number(t.qty)||0;
+    // Marca a variação como não prevista se o produto inteiro estiver, ou se a variação específica estiver
+    const npVar = isNaoPrevistoVar(s, t.productId, t.sku);
+    t.__naoPrevisto = npVar;
+    const effectiveExportQty = npVar ? 0 : rawExportQty;
     g.totalOriginalQty += Number(t.qty)||0;
-    g.totalExportQty += exportQty;
+    g.totalExportQty += effectiveExportQty;
+    if(npVar) g.naoPrevistoVarCount++;
     if(s.customQty && s.customQty[key] != null && s.customQty[key] !== t.qty) g.hasCustom = true;
     if(t.manualMatch) g.hasManual = true;
   }
@@ -5097,7 +5129,7 @@ function openProductDrawer(shipmentId, productId, filterNfId){
           <table class="t">
             <thead><tr>
               <th>Variação</th><th>SKU</th><th>Model ID</th><th>EAN</th>
-              ${isAll ? allSources.map(src => `<th class="right" title="${escapeHtml(src.title||'')}" style="cursor:pointer;${src.kind==='hub'?'color:var(--accent2)':''}" onclick="openProductDrawer('${s.id}','${escapeHtml(productId)}','${src.id}')">${escapeHtml(src.kind==='hub'?'Hub '+src.label:src.label)}</th>`).join('') + `<th class="right">Qtd. Total</th><th class="right">Qtd. Exportar</th>` : `<th class="right">Qtd. nesta fonte</th>`}
+              ${isAll ? allSources.map(src => `<th class="right" title="${escapeHtml(src.title||'')}" style="cursor:pointer;${src.kind==='hub'?'color:var(--accent2)':''}" onclick="openProductDrawer('${s.id}','${escapeHtml(productId)}','${src.id}')">${escapeHtml(src.kind==='hub'?'Hub '+src.label:src.label)}</th>`).join('') + `<th class="right">Qtd. Total</th><th class="right">Qtd. Exportar</th><th style="text-align:center;width:130px">Status</th>` : `<th class="right">Qtd. nesta fonte</th>`}
             </tr></thead>
             <tbody>
               ${rows.map(t => {
@@ -5124,15 +5156,21 @@ function openProductDrawer(shipmentId, productId, filterNfId){
                     ? `<span style="position:absolute;left:0;top:4px;bottom:4px;width:${_vwidth}px;background:${_vc1};border-radius:0 2px 2px 0;overflow:hidden"><span style="position:absolute;inset:0;background:${_vc2};clip-path:polygon(100% 0, 0 100%, 100% 100%)"></span></span>`
                     : `<span style="position:absolute;left:0;top:4px;bottom:4px;width:${_vwidth}px;background:${_vc1};border-radius:0 2px 2px 0"></span>`
                   ) : '';
+                  const _np = isNaoPrevistoVar(s, t.productId, t.sku);
+                  const _rowStyle = _np ? 'opacity:.5;text-decoration:line-through' : (incompleteFields ? 'background:rgba(220,143,56,.04)' : '');
+                  const _npBtnColor = _np ? '#2ecc71' : '#ef4444';
+                  const _npBtnBg = _np ? 'rgba(46,204,113,.14)' : 'rgba(239,68,68,.12)';
+                  const _npBtnLabel = _np ? '↺ Marcar prev.' : '✕ Não previsto';
                   return `
-                    <tr ${incompleteFields?'style="background:rgba(220,143,56,.04)"':''}>
+                    <tr style="${_rowStyle}">
                       <td style="position:relative;padding-left:${_vpad}px;vertical-align:middle">${_stripe}${t.variationName?escapeHtml(t.variationName):`<span class="unmatched">(vazio)</span>${repoLink}`}</td>
                       <td class="mono">${t.sku?escapeHtml(t.sku):`<span class="unmatched">(vazio)</span>${repoLink}`}</td>
                       <td class="mono">${t.varianteIdentificador?escapeHtml(t.varianteIdentificador):`<span class="unmatched">(vazio)</span>`}</td>
                       <td class="mono">${t.ean?escapeHtml(t.ean):`<span class="unmatched">(vazio)</span>${repoLink}`}</td>
                       ${srcCells}
                       <td class="num"><strong>${t.qty}</strong></td>
-                      <td class="num"><input class="qty-edit" type="number" min="0" step="1" value="${ov!==''?ov:t.qty}" oninput="setCustomQty('${s.id}','${escapeHtml(key)}',this.value,${t.qty});refreshDrawerTotal('${s.id}','${escapeHtml(productId)}','__all__')" /></td>
+                      <td class="num"><input class="qty-edit" type="number" min="0" step="1" value="${ov!==''?ov:t.qty}" ${_np?'disabled':''} oninput="setCustomQty('${s.id}','${escapeHtml(key)}',this.value,${t.qty});refreshDrawerTotal('${s.id}','${escapeHtml(productId)}','__all__')" /></td>
+                      <td style="text-align:center"><button onclick="toggleNaoPrevistoVar('${s.id}','${escapeHtml(t.productId||'')}','${escapeHtml(t.sku||'')}')" title="${_np?'Reativar esta variação':'Remover esta variação do envio'}" style="background:${_npBtnBg};color:${_npBtnColor};border:1px solid ${_npBtnColor}55;border-radius:6px;padding:3px 8px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap">${_npBtnLabel}</button></td>
                     </tr>
                   `;
                 } else {
@@ -6103,7 +6141,7 @@ function renderDetail(id){
       ${(() => {
         const _saList = Array.isArray(s.sentActual) ? s.sentActual : (s.sentActual ? [s.sentActual] : []);
         const _hasSentActual = _saList.length > 0;
-        const totExpectedUnits = matched.reduce((a,t)=>{ const k=`${t.productId}||${t.varianteIdentificador||''}||${t.sku||''}`; const q=(s.customQty && s.customQty[k]!=null) ? Number(s.customQty[k]) : Number(t.qty)||0; return a+q; },0);
+        const totExpectedUnits = matched.reduce((a,t)=>{ if(isNaoPrevistoVar(s, t.productId, t.sku)) return a; const k=`${t.productId}||${t.varianteIdentificador||''}||${t.sku||''}`; const q=(s.customQty && s.customQty[k]!=null) ? Number(s.customQty[k]) : Number(t.qty)||0; return a+q; },0);
         if(!_hasSentActual){
           return statBox('qty', 'Qtd. Total de Itens', totExpectedUnits, s.statOverrides && s.statOverrides.qty);
         }
@@ -6256,10 +6294,13 @@ function renderDetail(id){
     ${matched.length ? (() => {
       const grouped = groupMatchedByProduct(matched, s);
       const totalUnits = grouped.reduce((a,g)=>a+g.totalExportQty,0);
+      // Contagens efetivas (excluindo tudo que está marcado como "não previsto")
+      const prodAtivos = grouped.filter(g => !g.naoPrevisto && g.naoPrevistoVarCount < g.items.length).length;
+      const varsAtivas = grouped.reduce((a,g) => a + (g.naoPrevisto ? 0 : (g.items.length - g.naoPrevistoVarCount)), 0);
       return `
       <div class="panel">
-        <h2>Total Consolidado <span class="count">${grouped.length} produtos · ${matched.length} variações · ${totalUnits} unidades</span></h2>
-        <div class="small" style="margin-bottom:10px">Clique em um produto para ver e ajustar as quantidades por variação.</div>
+        <h2>Total Consolidado <span class="count">${prodAtivos} produtos · ${varsAtivas} variações · ${totalUnits} unidades</span></h2>
+        <div class="small" style="margin-bottom:10px">Clique em um produto para ver e ajustar as quantidades por variação. Use o botão <strong>✕ Não previsto</strong> para excluir produtos ou variações do envio.</div>
         ${(() => {
           // Agrupa por marca
           const byBrand = new Map();
@@ -6277,7 +6318,8 @@ function renderDetail(id){
           });
           return brandKeys.map(brand => {
             const items = byBrand.get(brand);
-            const totalVars = items.reduce((a,g) => a + g.items.length, 0);
+            const totalVars = items.reduce((a,g) => a + (g.naoPrevisto ? 0 : (g.items.length - g.naoPrevistoVarCount)), 0);
+            const totalProds = items.filter(g => !g.naoPrevisto && g.naoPrevistoVarCount < g.items.length).length;
             const totalUnits = items.reduce((a,g) => a + g.totalExportQty, 0);
             const label = brand || '— Sem marca';
             const color = brand ? 'var(--accent)' : 'var(--muted)';
@@ -6287,24 +6329,32 @@ function renderDetail(id){
               <div style="margin-bottom:18px">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;background:${bgColor};border:1px solid ${borderColor};border-radius:10px 10px 0 0;border-bottom:0;font-weight:700">
                   <span style="display:inline-flex;align-items:center;gap:8px;color:${color};font-size:13.5px;text-transform:uppercase;letter-spacing:.6px">${ic('tag',{size:13,color:'currentColor'})} ${escapeHtml(label)}</span>
-                  <span class="small" style="color:var(--muted);font-weight:600;text-transform:none;letter-spacing:normal">${items.length} produto${items.length===1?'':'s'} · ${totalVars} variações · ${totalUnits} unidades</span>
+                  <span class="small" style="color:var(--muted);font-weight:600;text-transform:none;letter-spacing:normal">${totalProds} produto${totalProds===1?'':'s'} · ${totalVars} variações · ${totalUnits} unidades</span>
                 </div>
                 <div class="scroll" style="border:1px solid ${borderColor};border-radius:0 0 10px 10px;overflow:hidden">
                   <table class="t" style="margin:0">
                     <thead><tr>
-                      <th></th><th>ID do Produto</th><th>Nome do Produto</th><th class="right">Variações</th><th class="right">Qtd. NFs</th><th class="right">Qtd. Exportar</th>
+                      <th></th><th>ID do Produto</th><th>Nome do Produto</th><th class="right">Variações</th><th class="right">Qtd. NFs</th><th class="right">Qtd. Exportar</th><th style="width:140px;text-align:center">Status</th>
                     </tr></thead>
                     <tbody>
-                      ${items.map(g => `
-                        <tr onclick="openProductDrawer('${s.id}','${escapeHtml(g.productId)}')" style="cursor:pointer" title="Ver variações">
+                      ${items.map(g => {
+                        const np = g.naoPrevisto;
+                        const rowStyle = np ? 'opacity:.5;text-decoration:line-through' : '';
+                        const btnColor = np ? '#2ecc71' : '#ef4444';
+                        const btnBg = np ? 'rgba(46,204,113,.14)' : 'rgba(239,68,68,.12)';
+                        const btnLabel = np ? '↺ Marcar previsto' : '✕ Não previsto';
+                        const btnTitle = np ? 'Reativar este produto para o envio' : 'Remover este produto inteiro do envio (não será exportado)';
+                        return `
+                        <tr onclick="openProductDrawer('${s.id}','${escapeHtml(g.productId)}')" style="cursor:pointer;${rowStyle}" title="Ver variações">
                           <td style="width:64px"><div class="prod-thumb-wrap">${g.productImage ? `<img class="prod-thumb" src="${escapeHtml(g.productImage)}" alt="" loading="lazy" onerror="this.style.display='none'" onclick="event.stopPropagation();openImageLightbox(this.src, '${escapeHtml(g.productName||g.productId)}')" />` : thumbHtml(s.account, g.productId, g.productName||g.productId)}<button class="prod-thumb-edit" onclick="event.stopPropagation();editProductImageQuick('${escapeHtml(g.productId)}')" title="Trocar imagem deste produto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button></div></td>
                           <td class="mono" style="white-space:nowrap">${escapeHtml(g.productId||'')}${copyBtn(g.productId, 'ID '+g.productId)}${shopeeLinkBtn(s.account, g.productId)}</td>
-                          <td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>${escapeHtml(g.productName||'—')}</span>${copyBtn(g.productName, 'Nome do produto')}${g.hasManual ? '<span class="pill" style="background:rgba(46,204,113,.1);color:#2ecc71;border-color:rgba(46,204,113,.4);font-size:10px;padding:1px 6px" title="Item cadastrado manualmente">M</span>':''}<button class="copy-btn" onclick="event.stopPropagation();openEditVariationsModal('${s.id}','${escapeHtml(g.productId)}')" title="Editar todas as variações deste produto" style="color:var(--accent2)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button></div></td>
+                          <td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>${escapeHtml(g.productName||'—')}</span>${copyBtn(g.productName, 'Nome do produto')}${g.hasManual ? '<span class="pill" style="background:rgba(46,204,113,.1);color:#2ecc71;border-color:rgba(46,204,113,.4);font-size:10px;padding:1px 6px" title="Item cadastrado manualmente">M</span>':''}<button class="copy-btn" onclick="event.stopPropagation();openEditVariationsModal('${s.id}','${escapeHtml(g.productId)}')" title="Editar todas as variações deste produto" style="color:var(--accent2)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>${!np && g.naoPrevistoVarCount>0 ? `<span class="pill" style="background:rgba(239,68,68,.1);color:#ef4444;border-color:rgba(239,68,68,.4);font-size:10px;padding:1px 6px" title="Variações não previstas">${g.naoPrevistoVarCount} não prev.</span>`:''}</div></td>
                           <td class="num">${g.items.length}</td>
                           <td class="num">${g.totalOriginalQty}</td>
                           <td class="num"><strong style="color:var(--txt-strong);font-size:13px">${g.totalExportQty}</strong>${g.hasCustom?` <span class="small" style="color:var(--accent2)">●</span>`:''}</td>
+                          <td style="text-align:center" onclick="event.stopPropagation()"><button onclick="event.stopPropagation();toggleNaoPrevistoProd('${s.id}','${escapeHtml(g.productId)}')" title="${btnTitle}" style="background:${btnBg};color:${btnColor};border:1px solid ${btnColor}55;border-radius:6px;padding:4px 9px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap">${btnLabel}</button></td>
                         </tr>
-                      `).join('')}
+                      `;}).join('')}
                     </tbody>
                   </table>
                 </div>
