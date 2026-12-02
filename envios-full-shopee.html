@@ -621,11 +621,14 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.02.1';
+const SYSTEM_VERSION = '2026.12.02.2';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.02.2', date: '02/12/2026', changes: [
+    'Renomeado de "Não previsto" para "Ocultar / Mostrar". O item ocultado permanece visível na tabela do Total Consolidado com rótulo OCULTO (sem risca, só com um leve esmaecimento), para poder ser reativado facilmente. Os totais (produtos, variações, unidades e Qtd. Total de Itens) continuam ignorando os ocultos.'
+  ]},
   { version: '2026.12.02.1', date: '02/12/2026', changes: [
-    'Novo botão "✕ Não previsto" por produto no Total Consolidado e por variação no drawer. Marcar como não previsto esmaece/risca o item, zera sua contribuição na Qtd. Exportar e remove do contador de "Qtd. Total de Itens" e do resumo "Total Consolidado" (produtos, variações e unidades). O botão alterna para "↺ Marcar previsto" quando a linha já está marcada. Produtos com variações parcialmente marcadas mostram uma pill "N não prev." ao lado do nome.'
+    'Primeira versão do botão de ocultar produtos/variações (substituída pela 12.02.2).'
   ]},
   { version: '2026.11.25.2', date: '25/11/2026', changes: [
     'Distribuidor de Notas reformulado: a seleção de destino passa a ser por nota (não mais por variação). Tela inicial mostra totais globais no topo e lista de produtos (com foto, ID e totais por destino). Clicando num produto abre o detalhe com as notas em que ele aparece, variações/SKU/EAN/Qtd por nota e botões grandes para escolher Shopee / Mercado Livre / Amazon / CD por nota.'
@@ -5157,10 +5160,10 @@ function openProductDrawer(shipmentId, productId, filterNfId){
                     : `<span style="position:absolute;left:0;top:4px;bottom:4px;width:${_vwidth}px;background:${_vc1};border-radius:0 2px 2px 0"></span>`
                   ) : '';
                   const _np = isNaoPrevistoVar(s, t.productId, t.sku);
-                  const _rowStyle = _np ? 'opacity:.5;text-decoration:line-through' : (incompleteFields ? 'background:rgba(220,143,56,.04)' : '');
-                  const _npBtnColor = _np ? '#2ecc71' : '#ef4444';
-                  const _npBtnBg = _np ? 'rgba(46,204,113,.14)' : 'rgba(239,68,68,.12)';
-                  const _npBtnLabel = _np ? '↺ Marcar prev.' : '✕ Não previsto';
+                  const _rowStyle = _np ? 'opacity:.72' : (incompleteFields ? 'background:rgba(220,143,56,.04)' : '');
+                  const _npBtnColor = _np ? '#2ecc71' : '#9ca3af';
+                  const _npBtnBg = _np ? 'rgba(46,204,113,.14)' : 'rgba(156,163,175,.15)';
+                  const _npBtnLabel = _np ? '👁 Mostrar' : '👁 Ocultar';
                   return `
                     <tr style="${_rowStyle}">
                       <td style="position:relative;padding-left:${_vpad}px;vertical-align:middle">${_stripe}${t.variationName?escapeHtml(t.variationName):`<span class="unmatched">(vazio)</span>${repoLink}`}</td>
@@ -6300,7 +6303,7 @@ function renderDetail(id){
       return `
       <div class="panel">
         <h2>Total Consolidado <span class="count">${prodAtivos} produtos · ${varsAtivas} variações · ${totalUnits} unidades</span></h2>
-        <div class="small" style="margin-bottom:10px">Clique em um produto para ver e ajustar as quantidades por variação. Use o botão <strong>✕ Não previsto</strong> para excluir produtos ou variações do envio.</div>
+        <div class="small" style="margin-bottom:10px">Clique em um produto para ver e ajustar as quantidades por variação. Use o botão <strong>👁 Ocultar</strong> para marcar produtos ou variações como ocultos — eles ficam na lista com o rótulo OCULTO mas não contam nas somas.</div>
         ${(() => {
           // Agrupa por marca
           const byBrand = new Map();
@@ -6339,16 +6342,17 @@ function renderDetail(id){
                     <tbody>
                       ${items.map(g => {
                         const np = g.naoPrevisto;
-                        const rowStyle = np ? 'opacity:.5;text-decoration:line-through' : '';
-                        const btnColor = np ? '#2ecc71' : '#ef4444';
-                        const btnBg = np ? 'rgba(46,204,113,.14)' : 'rgba(239,68,68,.12)';
-                        const btnLabel = np ? '↺ Marcar previsto' : '✕ Não previsto';
-                        const btnTitle = np ? 'Reativar este produto para o envio' : 'Remover este produto inteiro do envio (não será exportado)';
+                        const rowStyle = np ? 'opacity:.72' : '';
+                        const btnColor = np ? '#2ecc71' : '#9ca3af';
+                        const btnBg = np ? 'rgba(46,204,113,.14)' : 'rgba(156,163,175,.15)';
+                        const btnLabel = np ? '👁 Mostrar' : '👁 Ocultar';
+                        const btnTitle = np ? 'Reativar este produto no envio' : 'Ocultar este produto do envio (não será exportado)';
+                        const ocultoBadge = np ? '<span class="pill" style="background:rgba(156,163,175,.18);color:#9ca3af;border:1px solid rgba(156,163,175,.4);font-size:10px;padding:1px 7px;font-weight:700;letter-spacing:.3px">OCULTO</span>' : '';
                         return `
                         <tr onclick="openProductDrawer('${s.id}','${escapeHtml(g.productId)}')" style="cursor:pointer;${rowStyle}" title="Ver variações">
                           <td style="width:64px"><div class="prod-thumb-wrap">${g.productImage ? `<img class="prod-thumb" src="${escapeHtml(g.productImage)}" alt="" loading="lazy" onerror="this.style.display='none'" onclick="event.stopPropagation();openImageLightbox(this.src, '${escapeHtml(g.productName||g.productId)}')" />` : thumbHtml(s.account, g.productId, g.productName||g.productId)}<button class="prod-thumb-edit" onclick="event.stopPropagation();editProductImageQuick('${escapeHtml(g.productId)}')" title="Trocar imagem deste produto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button></div></td>
                           <td class="mono" style="white-space:nowrap">${escapeHtml(g.productId||'')}${copyBtn(g.productId, 'ID '+g.productId)}${shopeeLinkBtn(s.account, g.productId)}</td>
-                          <td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>${escapeHtml(g.productName||'—')}</span>${copyBtn(g.productName, 'Nome do produto')}${g.hasManual ? '<span class="pill" style="background:rgba(46,204,113,.1);color:#2ecc71;border-color:rgba(46,204,113,.4);font-size:10px;padding:1px 6px" title="Item cadastrado manualmente">M</span>':''}<button class="copy-btn" onclick="event.stopPropagation();openEditVariationsModal('${s.id}','${escapeHtml(g.productId)}')" title="Editar todas as variações deste produto" style="color:var(--accent2)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>${!np && g.naoPrevistoVarCount>0 ? `<span class="pill" style="background:rgba(239,68,68,.1);color:#ef4444;border-color:rgba(239,68,68,.4);font-size:10px;padding:1px 6px" title="Variações não previstas">${g.naoPrevistoVarCount} não prev.</span>`:''}</div></td>
+                          <td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>${escapeHtml(g.productName||'—')}</span>${copyBtn(g.productName, 'Nome do produto')}${g.hasManual ? '<span class="pill" style="background:rgba(46,204,113,.1);color:#2ecc71;border-color:rgba(46,204,113,.4);font-size:10px;padding:1px 6px" title="Item cadastrado manualmente">M</span>':''}<button class="copy-btn" onclick="event.stopPropagation();openEditVariationsModal('${s.id}','${escapeHtml(g.productId)}')" title="Editar todas as variações deste produto" style="color:var(--accent2)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>${ocultoBadge}${!np && g.naoPrevistoVarCount>0 ? `<span class="pill" style="background:rgba(156,163,175,.15);color:#9ca3af;border:1px solid rgba(156,163,175,.4);font-size:10px;padding:1px 6px" title="Variações ocultas">${g.naoPrevistoVarCount} oculta${g.naoPrevistoVarCount===1?'':'s'}</span>`:''}</div></td>
                           <td class="num">${g.items.length}</td>
                           <td class="num">${g.totalOriginalQty}</td>
                           <td class="num"><strong style="color:var(--txt-strong);font-size:13px">${g.totalExportQty}</strong>${g.hasCustom?` <span class="small" style="color:var(--accent2)">●</span>`:''}</td>
