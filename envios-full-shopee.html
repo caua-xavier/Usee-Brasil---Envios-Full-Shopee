@@ -621,9 +621,12 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.02.3';
+const SYSTEM_VERSION = '2026.12.02.4';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.02.4', date: '02/12/2026', changes: [
+    'Painel de diagnóstico no topo do Total Consolidado mostra todos os IDs de produtos e chaves de variações registrados como ocultos no estado. Cada um tem botão ↺ para reativar imediatamente — resolve casos em que o produto oculto não aparece na tabela principal.'
+  ]},
   { version: '2026.12.02.3', date: '02/12/2026', changes: [
     'Produtos marcados como ocultos continuam aparecendo no Total Consolidado mesmo que as notas atuais do envio não contenham mais itens deles — permitindo reativar com um clique. Rotulado como "(oculto — fora das notas atuais)".'
   ]},
@@ -6317,6 +6320,19 @@ function renderDetail(id){
       <div class="panel">
         <h2>Total Consolidado <span class="count">${prodAtivos} produtos · ${varsAtivas} variações · ${totalUnits} unidades</span></h2>
         <div class="small" style="margin-bottom:10px">Clique em um produto para ver e ajustar as quantidades por variação. Use o botão <strong>👁 Ocultar</strong> para marcar produtos ou variações como ocultos — eles ficam na lista com o rótulo OCULTO mas não contam nas somas.</div>
+        ${(() => {
+          const hiddenProds = Object.keys(s.naoPrevistoProd||{}).filter(k => s.naoPrevistoProd[k]);
+          const hiddenVars = Object.keys(s.naoPrevistoVar||{}).filter(k => s.naoPrevistoVar[k]);
+          if(!hiddenProds.length && !hiddenVars.length) return '';
+          const chips = hiddenProds.map(pid => `<span style="display:inline-flex;align-items:center;gap:4px;background:rgba(156,163,175,.18);color:var(--txt);border:1px solid rgba(156,163,175,.45);border-radius:999px;padding:3px 4px 3px 10px;font-size:11px;font-family:ui-monospace,monospace">${escapeHtml(pid)}<button onclick="toggleNaoPrevistoProd('${s.id}','${escapeHtml(pid)}')" title="Mostrar este produto novamente" style="background:transparent;border:0;color:#2ecc71;cursor:pointer;font-size:14px;padding:0 4px;font-weight:700">↺</button></span>`).join(' ');
+          const varChips = hiddenVars.map(k => `<span style="display:inline-flex;align-items:center;gap:4px;background:rgba(156,163,175,.12);color:var(--muted);border:1px solid rgba(156,163,175,.35);border-radius:999px;padding:2px 4px 2px 8px;font-size:10.5px;font-family:ui-monospace,monospace">${escapeHtml(k)}<button onclick="(function(){ const sh=getShipment('${s.id}'); if(sh&&sh.naoPrevistoVar){ delete sh.naoPrevistoVar['${escapeHtml(k)}']; saveState(); render(); } })()" title="Mostrar esta variação novamente" style="background:transparent;border:0;color:#2ecc71;cursor:pointer;font-size:13px;padding:0 4px;font-weight:700">↺</button></span>`).join(' ');
+          return `
+          <div style="margin-bottom:12px;padding:10px 12px;background:rgba(156,163,175,.08);border:1px dashed rgba(156,163,175,.4);border-radius:10px">
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700;margin-bottom:6px">Ocultos registrados neste envio</div>
+            ${hiddenProds.length ? `<div style="margin-bottom:6px"><span style="font-size:11px;color:var(--muted);margin-right:6px">Produtos (${hiddenProds.length}):</span>${chips}</div>` : ''}
+            ${hiddenVars.length ? `<div><span style="font-size:11px;color:var(--muted);margin-right:6px">Variações (${hiddenVars.length}):</span>${varChips}</div>` : ''}
+          </div>`;
+        })()}
         ${(() => {
           // Agrupa por marca
           const byBrand = new Map();
