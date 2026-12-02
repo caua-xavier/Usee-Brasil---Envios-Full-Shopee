@@ -621,9 +621,12 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.02.4';
+const SYSTEM_VERSION = '2026.12.02.5';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.02.5', date: '02/12/2026', changes: [
+    'Simulação da Cobrança Shopee agora exclui produtos e variações ocultos: "Declarado" passa a bater com "Qtd. Prevista de Itens", e a tolerância 5% é recalculada em cima do declarado correto.'
+  ]},
   { version: '2026.12.02.4', date: '02/12/2026', changes: [
     'Painel de diagnóstico no topo do Total Consolidado mostra todos os IDs de produtos e chaves de variações registrados como ocultos no estado. Cada um tem botão ↺ para reativar imediatamente — resolve casos em que o produto oculto não aparece na tabela principal.'
   ]},
@@ -6430,7 +6433,10 @@ function renderDetail(id){
       let totExpected=0, totSent=0;
       const rows = [];
       for(const g of grouped){
+        if(g.naoPrevisto) continue; // produto inteiro oculto — não entra na cobrança
         for(const it of g.items){
+          // Pula variações marcadas como ocultas (não contam no cálculo de cobrança)
+          if(isNaoPrevistoVar(s, it.productId, it.sku)) continue;
           // Aplica edição manual do Total Consolidado (customQty) sobre a quantidade original
           const _ovKey = `${it.productId}||${it.varianteIdentificador||''}||${it.sku||''}`;
           const expected = (s.customQty && s.customQty[_ovKey]!=null) ? Number(s.customQty[_ovKey]) : (Number(it.qty)||0);
