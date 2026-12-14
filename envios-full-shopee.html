@@ -622,9 +622,12 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.14.9';
+const SYSTEM_VERSION = '2026.12.14.10';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.14.10', date: '14/12/2026', changes: [
+    'Total Consolidado por marca: removido o limite de altura (max-height 520px) + overflow hidden que escondia os produtos abaixo. Agora mostra todos os produtos da marca na tabela.'
+  ]},
   { version: '2026.12.14.9', date: '14/12/2026', changes: [
     'Botão ✓ (marcar como chegou) restaurado nos cards de NF — apenas o selo "CHEGOU" foi removido.'
   ]},
@@ -6549,7 +6552,7 @@ function renderDetail(id){
                   <span style="display:inline-flex;align-items:center;gap:8px;color:${color};font-size:13.5px;text-transform:uppercase;letter-spacing:.6px">${ic('tag',{size:13,color:'currentColor'})} ${escapeHtml(label)}</span>
                   <span class="small" style="color:var(--muted);font-weight:600;text-transform:none;letter-spacing:normal">${totalProds} produto${totalProds===1?'':'s'} · ${totalVars} variações · ${totalUnits} unidades</span>
                 </div>
-                <div class="scroll" style="border:1px solid ${borderColor};border-radius:0 0 10px 10px;overflow:hidden">
+                <div class="scroll" style="border:1px solid ${borderColor};border-radius:0 0 10px 10px;overflow:visible;max-height:none">
                   <table class="t" style="margin:0">
                     <thead><tr>
                       <th></th><th>ID do Produto</th><th>Nome do Produto</th><th class="right">Variações</th><th class="right">Qtd. NFs</th><th class="right">Qtd. Exportar</th><th style="width:140px;text-align:center">Status</th>
