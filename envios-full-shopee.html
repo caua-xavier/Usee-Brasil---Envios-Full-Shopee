@@ -325,7 +325,6 @@
   .nf-check.checked{background:#2ecc71;border-color:#2ecc71;color:#ffffff;opacity:1 !important}
   .nf-tile.received{border-color:rgba(46,204,113,.5);background:rgba(46,204,113,.04)}
   .nf-tile.received:hover{border-color:#2ecc71;box-shadow:0 8px 22px rgba(46,204,113,.1)}
-  .nf-tile.received::after{content:'CHEGOU';position:absolute;top:17px;right:52px;background:#2ecc71;color:#ffffff;font-size:9px;font-weight:800;padding:2px 8px;border-radius:999px;letter-spacing:.5px}
 
   /* Shipment card — sent state */
   .card{position:relative}
@@ -623,9 +622,15 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.14.7';
+const SYSTEM_VERSION = '2026.12.14.9';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.14.9', date: '14/12/2026', changes: [
+    'Botão ✓ (marcar como chegou) restaurado nos cards de NF — apenas o selo "CHEGOU" foi removido.'
+  ]},
+  { version: '2026.12.14.8', date: '14/12/2026', changes: [
+    'Removido o ✓ (marcar como chegou) e o selo "CHEGOU" dos cards de NF — estavam colidindo com o ⟳ Atualizar no Sales.'
+  ]},
   { version: '2026.12.14.7', date: '14/12/2026', changes: [
     'Ao lado do botão "Atualizar no Sales" do envio, agora aparece uma linha com: data/hora da última atualização, Destino, Status, Nº do envio, Data do envio e quantas NFs foram enviadas. Se o envio tinha Código ou Data em branco quando foi atualizado e agora tem, mostra alerta laranja "⚠ Código adicionado depois" / "⚠ Data adicionada depois" pra sinalizar que falta re-atualizar.'
   ]},
