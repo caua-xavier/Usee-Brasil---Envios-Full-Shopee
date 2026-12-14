@@ -318,6 +318,8 @@
   .nf-tile:hover .nf-remove{opacity:1}
   .nf-tile .nf-remove:hover{background:rgba(221,119,116,.18);color:#c2483f;border-color:rgba(221,119,116,.5)}
   .nf-check{position:absolute;top:14px;right:16px;background:transparent;border:1.5px solid var(--line);color:transparent;width:22px;height:22px;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;line-height:1;padding:0 0 1px 0;transition:all .15s;z-index:2}
+  .nf-sales{position:absolute;top:14px;right:72px;background:rgba(16,185,129,.12);border:1.5px solid rgba(16,185,129,.4);color:#10b981;width:22px;height:22px;border-radius:6px;cursor:pointer;display:grid;place-items:center;font-size:12px;font-weight:700;line-height:1;transition:all .15s;z-index:2;padding:0}
+  .nf-sales:hover{background:rgba(16,185,129,.25);border-color:#10b981;transform:scale(1.08)}
   .nf-tile:hover .nf-check{border-color:var(--muted-2)}
   .nf-check:hover{border-color:var(--ok);color:#2ecc71}
   .nf-check.checked{background:#2ecc71;border-color:#2ecc71;color:#ffffff;opacity:1 !important}
@@ -621,9 +623,15 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.14.5';
+const SYSTEM_VERSION = '2026.12.14.7';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.14.7', date: '14/12/2026', changes: [
+    'Ao lado do botão "Atualizar no Sales" do envio, agora aparece uma linha com: data/hora da última atualização, Destino, Status, Nº do envio, Data do envio e quantas NFs foram enviadas. Se o envio tinha Código ou Data em branco quando foi atualizado e agora tem, mostra alerta laranja "⚠ Código adicionado depois" / "⚠ Data adicionada depois" pra sinalizar que falta re-atualizar.'
+  ]},
+  { version: '2026.12.14.6', date: '14/12/2026', changes: [
+    'Botão ⟳ "Atualizar no Sales" nos cards de NF agora alinhado com ✓ e ×, no mesmo tamanho (22×22) e no mesmo eixo vertical — sem sobreposição.'
+  ]},
   { version: '2026.12.14.5', date: '14/12/2026', changes: [
     'Botão "Registrar no Omie" renomeado para "Atualizar no Sales" em todos os lugares. No cabeçalho do envio, o botão agora fica numa linha própria abaixo (Exportar e lixeira voltaram para a linha original). Não precisa baixar extensão nova.'
   ]},
@@ -2254,21 +2262,92 @@ function omieAutoOpen(items){
   window.open(url, '_blank');
   toast(`Abrindo Sales com ${items.length} nota(s)…`, 'ok');
 }
+function recordSalesSync(shipmentId, items){
+  const s = getShipment(shipmentId); if(!s) return;
+  const first = items[0] || {};
+  s.salesLastSync = {
+    at: new Date().toISOString(),
+    count: items.length,
+    nNFs: items.map(i => i.nNF),
+    sentDestino: first.destino || null,
+    sentStatus: first.statusFull || null,
+    sentCode: first.numEnvio || null,
+    sentDate: first.dataEnvio || null
+  };
+  saveState();
+}
 function omieAutoFromNote(shipmentId, noteId){
   const s = getShipment(shipmentId); if(!s) return;
   const nf = (s.notes||[]).find(n => n.id === noteId); if(!nf) return;
   if(!nf.nNF){ toast('Esta nota não tem número de NF', 'warn'); return; }
-  omieAutoOpen([omieAutoItemForNote(s, nf)]);
+  const items = [omieAutoItemForNote(s, nf)];
+  recordSalesSync(shipmentId, items);
+  omieAutoOpen(items);
+  render();
 }
 function omieAutoFromShipment(shipmentId){
   const s = getShipment(shipmentId); if(!s) return;
-  omieAutoOpen(omieAutoItemsForShipment(s));
+  const items = omieAutoItemsForShipment(s);
+  if(items.length){ recordSalesSync(shipmentId, items); }
+  omieAutoOpen(items);
+  render();
 }
 function omieAutoAll(){
   const items = omieAutoItemsForAll();
   if(!items.length){ toast('Nenhuma NF em envios ativos', 'warn'); return; }
   if(items.length > 5 && !confirm(`Isso vai processar ${items.length} nota(s) no Sales em sequência. Continuar?`)) return;
+  // registra por envio (cada envio recebe só seus próprios itens)
+  const byShip = {};
+  for(const s of (state.shipments||[])){
+    if(s.cancelled) continue;
+    const shipItems = [];
+    for(const nf of (s.notes||[])){
+      if(!nf.nNF) continue;
+      shipItems.push(omieAutoItemForNote(s, nf));
+    }
+    if(shipItems.length) recordSalesSync(s.id, shipItems);
+  }
   omieAutoOpen(items);
+}
+function fmtSalesLastSync(iso){
+  try {
+    const d = new Date(iso);
+    const dd = String(d.getDate()).padStart(2,'0');
+    const mm = String(d.getMonth()+1).padStart(2,'0');
+    const hh = String(d.getHours()).padStart(2,'0');
+    const mi = String(d.getMinutes()).padStart(2,'0');
+    return `${dd}/${mm} ${hh}:${mi}`;
+  } catch { return iso; }
+}
+function renderSalesSyncInfo(s){
+  if(!s.salesLastSync){
+    return `<span style="color:var(--muted);font-size:11px;font-style:italic">Nunca atualizado no Sales</span>`;
+  }
+  const ls = s.salesLastSync;
+  const when = fmtSalesLastSync(ls.at);
+  const currCode = (s.code||'').trim();
+  const currDate = s.date || '';
+  const warns = [];
+  if(currCode && !ls.sentCode) warns.push('Código adicionado depois');
+  else if(ls.sentCode && ls.sentCode !== currCode) warns.push('Código mudou');
+  if(currDate && !ls.sentDate) warns.push('Data adicionada depois');
+  else if(ls.sentDate && ls.sentDate !== currDate) warns.push('Data mudou');
+  const destinoLabel = {full_shopee_moda:'Full Shopee Moda', full_shopee_sports:'Full Shopee Sports'}[ls.sentDestino] || ls.sentDestino || '—';
+  const statusLabel = {em_criacao:'Em Criação', envio_criado:'Envio Criado'}[ls.sentStatus] || ls.sentStatus || '—';
+  const chip = (label, val, dim) => `<span style="font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;font-weight:700">${label}:</span> <span style="font-size:11.5px;color:${dim?'var(--muted)':'var(--txt)'};font-weight:600;margin-right:10px">${val}</span>`;
+  return `
+    <div style="display:inline-flex;align-items:center;gap:10px;background:rgba(16,185,129,.07);border:1px solid rgba(16,185,129,.2);border-radius:8px;padding:6px 10px;flex-wrap:wrap">
+      <span style="font-size:10.5px;color:#10b981;text-transform:uppercase;letter-spacing:.4px;font-weight:700">Última atualização no Sales</span>
+      <span style="font-size:11.5px;color:var(--txt);font-weight:700;font-variant-numeric:tabular-nums">${when}</span>
+      <span style="color:var(--line)">|</span>
+      ${chip('Destino', destinoLabel)}
+      ${chip('Status', statusLabel)}
+      ${chip('Nº envio', ls.sentCode || '—', !ls.sentCode)}
+      ${chip('Data', ls.sentDate ? fmtDate(ls.sentDate) : '—', !ls.sentDate)}
+      <span style="font-size:10.5px;color:var(--muted)">(${ls.count} NF${ls.count===1?'':'s'})</span>
+      ${warns.length ? `<span style="font-size:11px;color:#f59e0b;font-weight:700;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4);border-radius:6px;padding:2px 8px">⚠ ${warns.join(' · ')}</span>` : ''}
+    </div>
+  `;
 }
 function addNoteToShipment(shipmentId, note){
   const s = getShipment(shipmentId);
@@ -6237,8 +6316,9 @@ function renderDetail(id){
         </button>
       </div>
     </div>
-    <div style="margin:-8px 0 14px">
+    <div style="margin:-8px 0 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <button class="btn secondary" style="background:rgba(16,185,129,.12);color:#10b981;border:1px solid rgba(16,185,129,.4);display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;box-sizing:border-box;font-weight:700" onclick="omieAutoFromShipment('${s.id}')" title="Atualizar todas as NFs deste envio em 'Notas a Chegar' no Sales">${ic('box',{size:14,color:'currentColor'})} Atualizar no Sales</button>
+      ${renderSalesSyncInfo(s)}
     </div>
 
     ${renderAccountSelector(s)}
@@ -6304,7 +6384,7 @@ function renderDetail(id){
               <div class="nf-tile ${nf.received?'received':''} ${(s.hubPedidosMode||'geral')==='geral'?'compact':''}" onclick="openNoteDrawer('${s.id}','${nf.id}')" title="Ver itens da nota">
                 <button class="nf-check ${nf.received?'checked':''}" onclick="event.stopPropagation();toggleNoteReceived('${s.id}','${nf.id}')" title="${nf.received?'Marcar como não recebida':'Marcar como chegou'}">✓</button>
                 <button class="nf-remove" onclick="event.stopPropagation();if(confirm('Remover esta nota?')){removeNote('${s.id}','${nf.id}');render();}" title="Remover nota">×</button>
-                <button onclick="event.stopPropagation();omieAutoFromNote('${s.id}','${nf.id}')" title="Atualizar esta NF em 'Notas a Chegar' no Sales" style="position:absolute;top:6px;right:34px;width:22px;height:22px;background:rgba(16,185,129,.15);color:#10b981;border:1px solid rgba(16,185,129,.45);border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;font-size:11px;font-weight:700;z-index:2">⟳</button>
+                <button class="nf-sales" onclick="event.stopPropagation();omieAutoFromNote('${s.id}','${nf.id}')" title="Atualizar esta NF em 'Notas a Chegar' no Sales">⟳</button>
                 <div class="nf-top">
                   <span class="badge-source ${nf.source}">${nf.source}</span>
                 </div>
