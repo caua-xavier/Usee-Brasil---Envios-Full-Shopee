@@ -622,9 +622,15 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.15.6';
+const SYSTEM_VERSION = '2026.12.15.8';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.15.8', date: '15/12/2026', changes: [
+    'Preset da Planilha: Local de Entrega (COLETA) ajustado para preto com texto branco.'
+  ]},
+  { version: '2026.12.15.7', date: '15/12/2026', changes: [
+    'Preset da Planilha: Local de Entrega (COLETA) agora também sai pintado em amarelo #FFD870 com texto preto, igual ao Dia da Semana.'
+  ]},
   { version: '2026.12.15.6', date: '15/12/2026', changes: [
     'Preset da Planilha: células sem cor própria (Mês, Horário, Plataforma, Local, Tipo, Status, Qtd. Cxa) agora são coladas como <td> sem qualquer estilo — isso deixa a formatação condicional da planilha de destino pintar sozinha. Antes o padding/font-family estava anulando as regras da sua planilha.'
   ]},
@@ -2310,6 +2316,7 @@ function getPlanilhaCellColor(i, v){
     }
     return null;
   }
+  if(i === 7) return { bg:'#000000', fg:'#FFFFFF' }; // Local de Entrega (COLETA) — preto com texto branco
   return null;
 }
 async function copyPlanilhaRow(shipmentId){
