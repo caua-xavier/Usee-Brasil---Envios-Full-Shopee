@@ -622,9 +622,12 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.15.9';
+const SYSTEM_VERSION = '2026.12.15.10';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.15.10', date: '15/12/2026', changes: [
+    'Preset da Planilha: adicionado aviso abaixo do botão Copiar lembrando que na planilha deve-se usar Ctrl + Shift + V (manter formatação de origem). Ctrl + V comum cola a tabela como bloco único e as colunas saem bagunçadas.'
+  ]},
   { version: '2026.12.15.9', date: '15/12/2026', changes: [
     'Preset da Planilha: HTML do clipboard agora inclui wrapper completo (<html>+<body>+namespaces Office), atributo bgcolor em cada <td> e style com background/background-color repetidos. Excel e Google Sheets agora reconhecem como fundo da célula (antes estavam renderizando o estilo como caixa de texto dentro da célula).'
   ]},
@@ -6640,7 +6643,11 @@ function renderDetail(id){
         </div>
         <div style="display:flex;gap:8px;align-items:stretch">
           <textarea id="planilhaPresetText" readonly style="flex:1;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;font-family:'JetBrains Mono',monospace;resize:vertical;min-height:40px;white-space:pre;overflow-x:auto" onclick="this.select()">${escapeHtml(row)}</textarea>
-          <button class="btn" style="white-space:nowrap" onclick="copyPlanilhaRow('${s.id}')">⧉ Copiar com cores</button>
+          <button class="btn" style="white-space:nowrap" onclick="copyPlanilhaRow('${s.id}')" title="Depois de copiar, cole na planilha com Ctrl+Shift+V (manter formatação de origem)">⧉ Copiar com cores</button>
+        </div>
+        <div class="small" style="margin-top:8px;color:var(--muted);font-size:11px;display:flex;align-items:center;gap:6px">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent2)"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          Na planilha, cole com <b style="color:var(--txt);margin:0 2px">Ctrl + Shift + V</b> (manter formatação de origem). Ctrl + V comum cola como um bloco só e as colunas saem bagunçadas.
         </div>
       </div>
       <div class="panel">
