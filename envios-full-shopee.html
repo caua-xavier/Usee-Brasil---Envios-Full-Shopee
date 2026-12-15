@@ -622,9 +622,12 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.14.10';
+const SYSTEM_VERSION = '2026.12.15.1';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.15.1', date: '15/12/2026', changes: [
+    'Nova seção "Preset da Planilha" acima do Identificador do Envio: mostra os 15 campos prontos (Notas, Pedidos Hub, Dia da Semana, Dia, Mês, Horário fixo "8h às 18h", Plataforma, Local fixo "COLETA", Nº da Plataforma, Nome do Envio editável, Tipo de Envio editável UNI/KIT/UNI-KIT/CAIXA, Qtd. Peças, Metr. fixo "-", Status NOTAS/A PREPARAR, Qtd. Cxa) e um botão Copiar que gera a linha com tabulação entre colunas — cole numa célula da planilha e o Excel/Sheets distribui nas 15 colunas automaticamente.'
+  ]},
   { version: '2026.12.14.10', date: '14/12/2026', changes: [
     'Total Consolidado por marca: removido o limite de altura (max-height 520px) + overflow hidden que escondia os produtos abaixo. Agora mostra todos os produtos da marca na tabela.'
   ]},
@@ -2231,6 +2234,54 @@ function toggleShipmentCancelled(id){
 }
 function getShipment(id){ return state.shipments.find(s => s.id === id); }
 function updateShipment(id, patch){ const s = getShipment(id); if(!s) return; Object.assign(s, patch); saveState(); }
+
+// ---- Preset da Planilha (copiar e colar em planilha externa) ----
+function buildPlanilhaRow(s){
+  if(!s) return '';
+  const DOW = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+  const MONTH = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  let diaSemana = '-', dia = '-', mes = '-';
+  if(s.date){
+    const parts = s.date.split('-').map(Number);
+    const [yy, mm, dd] = parts;
+    if(yy && mm && dd){
+      const d = new Date(yy, mm-1, dd);
+      diaSemana = DOW[d.getDay()];
+      dia = String(dd);
+      mes = MONTH[mm-1];
+    }
+  }
+  const notasList = (s.notes||[]).map(n => n.nNF).filter(Boolean).join(' / ') || '-';
+  const pedidosSet = new Set();
+  for(const nf of (s.notes||[])) for(const p of (nf.hubPedidos||[])) if(p) pedidosSet.add(p);
+  for(const h of (s.hubOrders||[])) if(h.pedidoNum) pedidosSet.add(h.pedidoNum);
+  const pedidosList = [...pedidosSet].join(' / ') || '-';
+  const horario = '8h às 18h';
+  const plataforma = s.account === 'moda' ? 'Shopee Moda' : (s.account === 'sports' ? 'Shopee Sports' : '-');
+  const local = 'COLETA';
+  const numeroPlataforma = (s.code||'').trim() || '-';
+  const nomeEnvio = (s.planilhaNomeEnvio != null ? s.planilhaNomeEnvio : (s.name||'')).trim() || '-';
+  const tipoEnvio = s.planilhaTipoEnvio || 'UNI';
+  // Qtd. peças = Qtd. Total de Itens (igual ao statBox do cabeçalho)
+  const agg = aggregateShipment(s);
+  const matched = agg.totals.filter(t => t.matched);
+  const totExpectedUnits = matched.reduce((a,t) => {
+    if(isNaoPrevistoVar(s, t.productId, t.sku)) return a;
+    const k = `${t.productId}||${t.varianteIdentificador||''}||${t.sku||''}`;
+    const q = (s.customQty && s.customQty[k] != null) ? Number(s.customQty[k]) : Number(t.qty) || 0;
+    return a + q;
+  }, 0);
+  const qtdPecas = (s.statOverrides && s.statOverrides.qty != null) ? s.statOverrides.qty : totExpectedUnits;
+  const metr = '-';
+  const statusEnvio = (s.notes||[]).length > 0 ? 'NOTAS' : 'A PREPARAR';
+  const qtdCxa = (s.statOverrides && s.statOverrides.volumes != null) ? s.statOverrides.volumes : agg.totalVolumes;
+  return [notasList, pedidosList, diaSemana, dia, mes, horario, plataforma, local, numeroPlataforma, nomeEnvio, tipoEnvio, qtdPecas, metr, statusEnvio, qtdCxa].join('\t');
+}
+function updatePlanilhaPresetText(shipmentId){
+  const s = getShipment(shipmentId); if(!s) return;
+  const el = document.getElementById('planilhaPresetText');
+  if(el) el.value = buildPlanilhaRow(s);
+}
 
 // ---- Omie Auto: envia payload pra extensão preencher "Notas a Chegar" ----
 function omieAutoDestinoFor(account){
@@ -6478,7 +6529,48 @@ function renderDetail(id){
       </div>
     ` : ''}
 
-    ${(s.notes.length || (s.hubOrders||[]).length) ? `
+    ${(s.notes.length || (s.hubOrders||[]).length) ? (() => {
+      const row = buildPlanilhaRow(s);
+      const cols = row.split('\t');
+      const labels = ['Notas','Pedidos Hub','Dia Semana','Dia','Mês','Horário','Plataforma','Local','Nº Plataforma','Nome do Envio','Tipo de Envio','Qtd. Peças','Metr.','Status','Qtd. Cxa'];
+      const editableIdx = { 9:true, 10:true };
+      const tipoOpts = ['UNI','KIT','UNI/KIT','CAIXA'];
+      return `
+      <div class="panel">
+        <h2 style="display:inline-flex;align-items:center;gap:8px">${ic('receipt',{size:18,color:'var(--accent2)'})} Preset da Planilha <span class="count">copiar linha e colar</span></h2>
+        <div class="small" style="margin-bottom:10px;color:var(--muted)">Linha pronta com tabulação entre colunas — cole numa única célula da planilha e ela distribui nas colunas.</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-bottom:12px">
+          ${cols.map((v, i) => {
+            const label = labels[i];
+            if(i === 9){
+              return `
+                <div style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px">
+                  <div style="font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:700">${label}</div>
+                  <input value="${escapeHtml(s.planilhaNomeEnvio != null ? s.planilhaNomeEnvio : (s.name||''))}" placeholder="${escapeHtml(s.name||'-')}" oninput="updateShipment('${s.id}',{planilhaNomeEnvio:this.value});updatePlanilhaPresetText('${s.id}')" style="width:100%;background:transparent;border:0;color:var(--txt);font-size:12px;font-weight:600;padding:0;margin-top:2px;outline:none" />
+                </div>`;
+            }
+            if(i === 10){
+              const tipoEnvio = s.planilhaTipoEnvio || 'UNI';
+              return `
+                <div style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px">
+                  <div style="font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:700">${label}</div>
+                  <select onchange="updateShipment('${s.id}',{planilhaTipoEnvio:this.value});updatePlanilhaPresetText('${s.id}')" style="width:100%;background:transparent;border:0;color:var(--txt);font-size:12px;font-weight:600;padding:0;margin-top:2px;cursor:pointer;outline:none">
+                    ${tipoOpts.map(o => `<option value="${o}" ${tipoEnvio===o?'selected':''}>${o}</option>`).join('')}
+                  </select>
+                </div>`;
+            }
+            return `
+              <div style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px">
+                <div style="font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:700">${label}</div>
+                <div style="font-size:12px;color:var(--txt);font-weight:600;margin-top:2px;word-break:break-word">${escapeHtml(String(v))}</div>
+              </div>`;
+          }).join('')}
+        </div>
+        <div style="display:flex;gap:8px;align-items:stretch">
+          <textarea id="planilhaPresetText" readonly style="flex:1;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;font-family:'JetBrains Mono',monospace;resize:vertical;min-height:40px;white-space:pre;overflow-x:auto" onclick="this.select()">${escapeHtml(row)}</textarea>
+          <button class="btn" style="white-space:nowrap" onclick="(function(){const ta=document.getElementById('planilhaPresetText');ta.select();copyValue(ta.value,'Linha da planilha');})()">⧉ Copiar</button>
+        </div>
+      </div>
       <div class="panel">
         <h2 style="display:inline-flex;align-items:center;gap:8px">${ic('tag',{size:18,color:'var(--accent)'})} Identificador do Envio <span class="count">copiável</span></h2>
         <div class="small" style="margin-bottom:8px;color:var(--muted)">Texto pronto para copiar e colar em sistemas externos (ex: identificação do envio Full).</div>
@@ -6487,7 +6579,8 @@ function renderDetail(id){
           <button class="btn" style="white-space:nowrap" onclick="(function(){const ta=document.getElementById('shipIdText');ta.select();copyValue(ta.value,'Identificador');})()">⧉ Copiar</button>
         </div>
       </div>
-    ` : ''}
+    `;
+    })() : ''}
 
     ${matched.length ? (() => {
       const grouped = groupMatchedByProduct(matched, s);
