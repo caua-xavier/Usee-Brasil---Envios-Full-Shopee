@@ -622,9 +622,12 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.15.5';
+const SYSTEM_VERSION = '2026.12.15.6';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.15.6', date: '15/12/2026', changes: [
+    'Preset da Planilha: células sem cor própria (Mês, Horário, Plataforma, Local, Tipo, Status, Qtd. Cxa) agora são coladas como <td> sem qualquer estilo — isso deixa a formatação condicional da planilha de destino pintar sozinha. Antes o padding/font-family estava anulando as regras da sua planilha.'
+  ]},
   { version: '2026.12.15.5', date: '15/12/2026', changes: [
     'Preset da Planilha: ajustadas as cores do Dia conforme planilha oficial — 1 a 15 = preto com texto BRANCO (antes estava preto com preto, sumia o número); 16 a 31 = azul #0A53A8 com texto branco (antes era #2E75B6). Dia da Semana mantido em #FFD870 com texto preto.'
   ]},
@@ -2314,10 +2317,12 @@ async function copyPlanilhaRow(shipmentId){
   const row = buildPlanilhaRow(s);
   const cols = row.split('\t');
   const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const html = `<table border="1" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:11pt"><tr>${cols.map((v,i) => {
+  // Para preservar a formatação condicional da planilha de destino, células sem cor NÃO recebem style.
+  // Só pintamos Dia Semana (sempre amarelo) e Dia (preto 1-15 / azul 16-31).
+  const html = `<table><tr>${cols.map((v,i) => {
     const c = getPlanilhaCellColor(i, v);
-    const style = c ? `background-color:${c.bg};color:${c.fg};font-weight:bold;text-align:center;padding:4px 8px;` : 'padding:4px 8px;';
-    return `<td style="${style}">${esc(v)}</td>`;
+    if(!c) return `<td>${esc(v)}</td>`;
+    return `<td style="background-color:${c.bg};color:${c.fg};font-weight:bold;text-align:center">${esc(v)}</td>`;
   }).join('')}</tr></table>`;
   try {
     if(navigator.clipboard && window.ClipboardItem){
