@@ -622,9 +622,21 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.15.1';
+const SYSTEM_VERSION = '2026.12.15.5';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.15.5', date: '15/12/2026', changes: [
+    'Preset da Planilha: ajustadas as cores do Dia conforme planilha oficial — 1 a 15 = preto com texto BRANCO (antes estava preto com preto, sumia o número); 16 a 31 = azul #0A53A8 com texto branco (antes era #2E75B6). Dia da Semana mantido em #FFD870 com texto preto.'
+  ]},
+  { version: '2026.12.15.4', date: '15/12/2026', changes: [
+    'Preset da Planilha: ajustado quais colunas recebem cor no copy. Agora só pinta Dia da Semana (sempre amarelo #ffd870 com texto preto) e Dia (1-15 preto com texto preto, 16-31 azul #2E75B6 com texto branco). As outras colunas (Mês, Horário, Plataforma, Local, Tipo, Status, Qtd. Cxa) são enviadas sem cor pra deixar as regras de formatação condicional da sua planilha pintarem.'
+  ]},
+  { version: '2026.12.15.3', date: '15/12/2026', changes: [
+    'Preset da Planilha agora cola com as cores de fundo: ao clicar em Copiar, envia também HTML formatado para o clipboard (Excel/Sheets aceita) — Dia da Semana laranja, Dia azul, Mês/Horário/Local laranja, Plataforma vermelha, Tipo e Qtd. Cxa verde claro, Status verde escuro. Os cards de preview no sistema também aparecem com as mesmas cores.'
+  ]},
+  { version: '2026.12.15.2', date: '15/12/2026', changes: [
+    'Preset da Planilha: coluna "Pedidos Hub" agora considera também os códigos vinculados no campo "Pedidos Hub vinculados a todas as notas" (modo Geral) e os códigos por nota (modo Por nota), além dos Pedidos Cross anexados como planilha.'
+  ]},
   { version: '2026.12.15.1', date: '15/12/2026', changes: [
     'Nova seção "Preset da Planilha" acima do Identificador do Envio: mostra os 15 campos prontos (Notas, Pedidos Hub, Dia da Semana, Dia, Mês, Horário fixo "8h às 18h", Plataforma, Local fixo "COLETA", Nº da Plataforma, Nome do Envio editável, Tipo de Envio editável UNI/KIT/UNI-KIT/CAIXA, Qtd. Peças, Metr. fixo "-", Status NOTAS/A PREPARAR, Qtd. Cxa) e um botão Copiar que gera a linha com tabulação entre colunas — cole numa célula da planilha e o Excel/Sheets distribui nas 15 colunas automaticamente.'
   ]},
@@ -2253,9 +2265,10 @@ function buildPlanilhaRow(s){
   }
   const notasList = (s.notes||[]).map(n => n.nNF).filter(Boolean).join(' / ') || '-';
   const pedidosSet = new Set();
-  for(const nf of (s.notes||[])) for(const p of (nf.hubPedidos||[])) if(p) pedidosSet.add(p);
-  for(const h of (s.hubOrders||[])) if(h.pedidoNum) pedidosSet.add(h.pedidoNum);
-  const pedidosList = [...pedidosSet].join(' / ') || '-';
+  for(const p of (s.hubPedidosGerais||[])) if(p) pedidosSet.add(String(p).trim());
+  for(const nf of (s.notes||[])) for(const p of (nf.hubPedidos||[])) if(p) pedidosSet.add(String(p).trim());
+  for(const h of (s.hubOrders||[])) if(h.pedidoNum) pedidosSet.add(String(h.pedidoNum).trim());
+  const pedidosList = [...pedidosSet].filter(Boolean).join(' / ') || '-';
   const horario = '8h às 18h';
   const plataforma = s.account === 'moda' ? 'Shopee Moda' : (s.account === 'sports' ? 'Shopee Sports' : '-');
   const local = 'COLETA';
@@ -2281,6 +2294,44 @@ function updatePlanilhaPresetText(shipmentId){
   const s = getShipment(shipmentId); if(!s) return;
   const el = document.getElementById('planilhaPresetText');
   if(el) el.value = buildPlanilhaRow(s);
+}
+// Cor por coluna: só os campos sem formatação condicional na planilha original.
+// Os demais ficam sem cor pra deixar a própria planilha pintar via regras dela.
+function getPlanilhaCellColor(i, v){
+  if(i === 2) return { bg:'#ffd870', fg:'#000000' }; // Dia Semana — sempre amarelo
+  if(i === 3){
+    const d = parseInt(v, 10);
+    if(!isNaN(d)){
+      if(d >= 1 && d <= 15) return { bg:'#000000', fg:'#FFFFFF' }; // 1-15: preto + branco
+      if(d >= 16 && d <= 31) return { bg:'#0A53A8', fg:'#FFFFFF' }; // 16-31: azul + branco
+    }
+    return null;
+  }
+  return null;
+}
+async function copyPlanilhaRow(shipmentId){
+  const s = getShipment(shipmentId); if(!s) return;
+  const row = buildPlanilhaRow(s);
+  const cols = row.split('\t');
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const html = `<table border="1" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:11pt"><tr>${cols.map((v,i) => {
+    const c = getPlanilhaCellColor(i, v);
+    const style = c ? `background-color:${c.bg};color:${c.fg};font-weight:bold;text-align:center;padding:4px 8px;` : 'padding:4px 8px;';
+    return `<td style="${style}">${esc(v)}</td>`;
+  }).join('')}</tr></table>`;
+  try {
+    if(navigator.clipboard && window.ClipboardItem){
+      const item = new ClipboardItem({
+        'text/html': new Blob([html], {type:'text/html'}),
+        'text/plain': new Blob([row], {type:'text/plain'})
+      });
+      await navigator.clipboard.write([item]);
+      toast('Linha copiada com cores', 'ok');
+      return;
+    }
+  } catch(e){ /* fallback abaixo */ }
+  try { await navigator.clipboard.writeText(row); } catch(e){}
+  toast('Linha copiada (sem cores — navegador antigo)', 'warn');
 }
 
 // ---- Omie Auto: envia payload pra extensão preencher "Notas a Chegar" ----
@@ -6542,33 +6593,38 @@ function renderDetail(id){
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-bottom:12px">
           ${cols.map((v, i) => {
             const label = labels[i];
+            const c = getPlanilhaCellColor(i, v);
+            const bg = c ? c.bg : 'var(--panel2)';
+            const fg = c ? c.fg : 'var(--txt)';
+            const borderC = c ? c.bg : 'var(--line)';
+            const labelColor = c ? (c.fg === '#FFFFFF' ? 'rgba(255,255,255,.75)' : 'rgba(0,0,0,.6)') : 'var(--muted)';
             if(i === 9){
               return `
-                <div style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px">
-                  <div style="font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:700">${label}</div>
-                  <input value="${escapeHtml(s.planilhaNomeEnvio != null ? s.planilhaNomeEnvio : (s.name||''))}" placeholder="${escapeHtml(s.name||'-')}" oninput="updateShipment('${s.id}',{planilhaNomeEnvio:this.value});updatePlanilhaPresetText('${s.id}')" style="width:100%;background:transparent;border:0;color:var(--txt);font-size:12px;font-weight:600;padding:0;margin-top:2px;outline:none" />
+                <div style="background:${bg};border:1px solid ${borderC};border-radius:7px;padding:6px 10px">
+                  <div style="font-size:9.5px;color:${labelColor};text-transform:uppercase;letter-spacing:.5px;font-weight:700">${label}</div>
+                  <input value="${escapeHtml(s.planilhaNomeEnvio != null ? s.planilhaNomeEnvio : (s.name||''))}" placeholder="${escapeHtml(s.name||'-')}" oninput="updateShipment('${s.id}',{planilhaNomeEnvio:this.value});updatePlanilhaPresetText('${s.id}')" style="width:100%;background:transparent;border:0;color:${fg};font-size:12px;font-weight:600;padding:0;margin-top:2px;outline:none" />
                 </div>`;
             }
             if(i === 10){
               const tipoEnvio = s.planilhaTipoEnvio || 'UNI';
               return `
-                <div style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px">
-                  <div style="font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:700">${label}</div>
-                  <select onchange="updateShipment('${s.id}',{planilhaTipoEnvio:this.value});updatePlanilhaPresetText('${s.id}')" style="width:100%;background:transparent;border:0;color:var(--txt);font-size:12px;font-weight:600;padding:0;margin-top:2px;cursor:pointer;outline:none">
-                    ${tipoOpts.map(o => `<option value="${o}" ${tipoEnvio===o?'selected':''}>${o}</option>`).join('')}
+                <div style="background:${bg};border:1px solid ${borderC};border-radius:7px;padding:6px 10px">
+                  <div style="font-size:9.5px;color:${labelColor};text-transform:uppercase;letter-spacing:.5px;font-weight:700">${label}</div>
+                  <select onchange="updateShipment('${s.id}',{planilhaTipoEnvio:this.value});updatePlanilhaPresetText('${s.id}')" style="width:100%;background:transparent;border:0;color:${fg};font-size:12px;font-weight:700;padding:0;margin-top:2px;cursor:pointer;outline:none">
+                    ${tipoOpts.map(o => `<option value="${o}" ${tipoEnvio===o?'selected':''} style="color:#000;background:#fff">${o}</option>`).join('')}
                   </select>
                 </div>`;
             }
             return `
-              <div style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px">
-                <div style="font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:700">${label}</div>
-                <div style="font-size:12px;color:var(--txt);font-weight:600;margin-top:2px;word-break:break-word">${escapeHtml(String(v))}</div>
+              <div style="background:${bg};border:1px solid ${borderC};border-radius:7px;padding:6px 10px">
+                <div style="font-size:9.5px;color:${labelColor};text-transform:uppercase;letter-spacing:.5px;font-weight:700">${label}</div>
+                <div style="font-size:12px;color:${fg};font-weight:${c?'700':'600'};margin-top:2px;word-break:break-word;${c?'text-align:center':''}">${escapeHtml(String(v))}</div>
               </div>`;
           }).join('')}
         </div>
         <div style="display:flex;gap:8px;align-items:stretch">
           <textarea id="planilhaPresetText" readonly style="flex:1;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;font-family:'JetBrains Mono',monospace;resize:vertical;min-height:40px;white-space:pre;overflow-x:auto" onclick="this.select()">${escapeHtml(row)}</textarea>
-          <button class="btn" style="white-space:nowrap" onclick="(function(){const ta=document.getElementById('planilhaPresetText');ta.select();copyValue(ta.value,'Linha da planilha');})()">⧉ Copiar</button>
+          <button class="btn" style="white-space:nowrap" onclick="copyPlanilhaRow('${s.id}')">⧉ Copiar com cores</button>
         </div>
       </div>
       <div class="panel">
