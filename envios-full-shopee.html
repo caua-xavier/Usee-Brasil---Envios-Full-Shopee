@@ -622,9 +622,12 @@ const STORE_KEY = 'shopeeFullManager.v1';
 
 // Versão desta cópia do sistema — exibida no rodapé do menu lateral.
 // Comparada com a do Vercel para avisar se a página está desatualizada.
-const SYSTEM_VERSION = '2026.12.16.11';
+const SYSTEM_VERSION = '2026.12.16.12';
 // Histórico de versões — adicionar entrada no topo a cada publicação nova.
 const CHANGELOG = [
+  { version: '2026.12.16.12', date: '16/12/2026', changes: [
+    'Modal Importar XML: alargado pra 920px e a lista de notas do Sales agora vem em formato de tabela com cabeçalho — colunas: Nº NF, Fornecedor, Faturamento, Entrega, Status. Lista aumentou para 420px de altura (vê mais linhas sem rolar). Não precisa reinstalar a extensão.'
+  ]},
   { version: '2026.12.16.11', date: '16/12/2026', changes: [
     'Extensão mais confiável: (1) bridge anuncia presença a cada 3s em vez de uma vez só na carga — tabs abertas há tempo não ficam pensando que extensão sumiu; (2) detecção de "contexto morto" em todos os content scripts (Shopee, Sales, Omie) — quando a extensão é recarregada em chrome://extensions, aparece banner vermelho fixo no topo "Extensão foi recarregada — clique para recarregar a página" em vez de simplesmente parar de funcionar; (3) o sistema espera ativamente até 2.5s pela bridge antes de dizer "não detectada"; (4) chrome.runtime.sendMessage com retry (3x) quando o service worker está hibernando. Isso deve resolver o "às vezes não funciona" sem precisar limpar cookies.'
   ]},
@@ -2409,25 +2412,41 @@ function renderSalesListResults(delivery){
         <button onclick="salesListToggleAll(false)" class="btn ghost" style="font-size:11px;padding:4px 10px">Limpar</button>
       </div>
     </div>
-    <div style="max-height:260px;overflow-y:auto;border:1px solid var(--line);border-radius:8px">
-      ${rows.map((r, i) => {
-        const prio = r._prio === 0;
-        const bg = prio ? 'rgba(16,185,129,.08)' : 'transparent';
-        const noDate = !r.dataEntrega;
-        const existing = findNoteInShipments(r.nNF);
-        const already = !!existing;
-        const alreadyBg = already ? 'rgba(241,196,15,.08)' : bg;
-        const envName = existing ? (existing.shipment.name || existing.shipment.code || '(sem nome)') : '';
-        return `
-          <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--line);background:${alreadyBg};cursor:pointer;font-size:12px;${already?'border-left:3px solid var(--accent2)':''}">
-            <input type="checkbox" class="salesRow" data-nf="${escapeHtml(r.nNF)}" ${prio && !already ? 'checked':''} />
-            <span style="font-family:ui-monospace,monospace;color:${already?'var(--accent2)':'var(--accent)'};font-weight:700;min-width:80px">${escapeHtml(r.nNF||'—')}</span>
-            <span style="flex:1;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(r.fornecedor||'—')}${already?`<br><span style="font-size:10px;color:var(--accent2);font-weight:600">↳ já está em: ${escapeHtml(envName)}</span>`:''}</span>
-            <span style="color:${noDate?'#f59e0b':'var(--muted)'};min-width:80px;text-align:right;font-size:11px">${noDate?'⚠ sem data':escapeHtml(r.dataEntrega)}</span>
-            ${already?`<span class="pill" style="background:rgba(241,196,15,.22);color:var(--accent2);font-size:9.5px;padding:2px 7px;font-weight:700;letter-spacing:.3px">JÁ IMPORTADA</span>`
-              : (r.status?`<span class="pill" style="background:rgba(${prio?'16,185,129':'156,163,175'},.18);color:${prio?'#10b981':'var(--muted)'};font-size:9.5px;padding:2px 7px;font-weight:700">${escapeHtml(r.status)}</span>`:'')}
-          </label>`;
-      }).join('')}
+    <div style="border:1px solid var(--line);border-radius:8px;overflow:hidden">
+      <div style="display:grid;grid-template-columns:28px 90px minmax(200px,1fr) 95px 95px 140px;gap:10px;padding:8px 12px;background:var(--panel2);border-bottom:1px solid var(--line);font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700">
+        <span></span>
+        <span>Nº NF</span>
+        <span>Fornecedor</span>
+        <span style="text-align:right">Faturamento</span>
+        <span style="text-align:right">Entrega</span>
+        <span style="text-align:center">Status</span>
+      </div>
+      <div style="max-height:420px;overflow-y:auto">
+        ${rows.map((r, i) => {
+          const prio = r._prio === 0;
+          const bg = prio ? 'rgba(16,185,129,.08)' : 'transparent';
+          const noDate = !r.dataEntrega;
+          const existing = findNoteInShipments(r.nNF);
+          const already = !!existing;
+          const alreadyBg = already ? 'rgba(241,196,15,.08)' : bg;
+          const envName = existing ? (existing.shipment.name || existing.shipment.code || '(sem nome)') : '';
+          return `
+            <label style="display:grid;grid-template-columns:28px 90px minmax(200px,1fr) 95px 95px 140px;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);background:${alreadyBg};cursor:pointer;font-size:12px;align-items:center;${already?'border-left:3px solid var(--accent2)':''}">
+              <input type="checkbox" class="salesRow" data-nf="${escapeHtml(r.nNF)}" ${prio && !already ? 'checked':''} />
+              <span style="font-family:ui-monospace,monospace;color:${already?'var(--accent2)':'var(--accent)'};font-weight:700">${escapeHtml(r.nNF||'—')}</span>
+              <span style="color:var(--txt);min-width:0;overflow:hidden">
+                <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(r.fornecedor||'—')}</div>
+                ${already?`<div style="font-size:10px;color:var(--accent2);font-weight:600;margin-top:2px">↳ já está em: ${escapeHtml(envName)}</div>`:''}
+              </span>
+              <span style="color:${r.dataFaturamento?'var(--muted)':'var(--line)'};text-align:right;font-size:11px;font-variant-numeric:tabular-nums">${r.dataFaturamento?escapeHtml(r.dataFaturamento):'—'}</span>
+              <span style="color:${noDate?'#f59e0b':'var(--muted)'};text-align:right;font-size:11px;font-variant-numeric:tabular-nums">${noDate?'⚠ sem data':escapeHtml(r.dataEntrega)}</span>
+              <span style="text-align:center">
+                ${already?`<span class="pill" style="background:rgba(241,196,15,.22);color:var(--accent2);font-size:9.5px;padding:2px 7px;font-weight:700;letter-spacing:.3px">JÁ IMPORTADA</span>`
+                  : (r.status?`<span class="pill" style="background:rgba(${prio?'16,185,129':'156,163,175'},.18);color:${prio?'#10b981':'var(--muted)'};font-size:9.5px;padding:2px 7px;font-weight:700">${escapeHtml(r.status)}</span>`:'—')}
+              </span>
+            </label>`;
+        }).join('')}
+      </div>
     </div>
     <button onclick="salesListAddSelected()" class="btn shopee" style="margin-top:10px;width:100%">Adicionar NFs selecionadas ao campo</button>
   `;
@@ -2487,7 +2506,7 @@ async function openOmieXmlImportModal(shipmentId){
   const wrap = document.getElementById('modalWrap');
   wrap.innerHTML = `
     <div class="modal" onclick="if(event.target===this) closeModal()">
-      <div class="box" style="max-width:560px">
+      <div class="box" style="max-width:920px;width:92vw">
         <h3 style="display:flex;align-items:center;gap:8px;margin:0 0 6px">${ic('receipt',{size:18,color:'var(--accent)'})} Importar XML pelo nº da NF</h3>
         <div class="small" style="margin-bottom:10px;color:var(--muted)">Digite os números das NFs (um por linha, separados por vírgula ou espaço). A extensão abre o Omie, navega até Cadastrar Compras a Receber, busca cada NF e importa os XMLs direto aqui no envio.</div>
         <div style="margin-bottom:10px;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px">${bridgeAviso}</div>
